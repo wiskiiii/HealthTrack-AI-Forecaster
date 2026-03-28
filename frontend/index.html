@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HealthTrack - 智能医药物流监测系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f5f7fa; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; text-align: center; }
+        .header h1 { font-size: 28px; margin-bottom: 5px; }
+        .header p { opacity: 0.9; font-size: 14px; }
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+        .alert { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin-bottom: 20px; border-radius: 4px; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .card-title { color: #666; font-size: 14px; margin-bottom: 10px; }
+        .card-value { font-size: 32px; font-weight: bold; color: #333; }
+        .card-unit { font-size: 16px; color: #999; margin-left: 5px; }
+        .chart-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .chart { width: 100%; height: 400px; }
+        .footer { text-align: center; padding: 20px; color: #999; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>🏥 HealthTrack AI Forecaster</h1>
+            <p>智能医药物流监测系统 - 实时监控平台</p>
+        </div>
+
+        <div class="container">
+            <div v-if="alert" class="alert">
+                ⚠️ 告警：温度超过阈值 ({{ alert.temperature }}°C > 30°C)
+            </div>
+
+            <div class="cards">
+                <div class="card">
+                    <div class="card-title">🌡️ 当前温度</div>
+                    <div class="card-value">{{ currentData.temperature }}<span class="card-unit">°C</span></div>
+                </div>
+                <div class="card">
+                    <div class="card-title">💧 当前湿度</div>
+                    <div class="card-value">{{ currentData.humidity }}<span class="card-unit">%</span></div>
+                </div>
+                <div class="card">
+                    <div class="card-title">☀️ 光照强度</div>
+                    <div class="card-value">{{ currentData.light }}<span class="card-unit">lux</span></div>
+                </div>
+                <div class="card">
+                    <div class="card-title">📍 GPS位置</div>
+                    <div class="card-value" style="font-size: 16px;">{{ currentData.gps }}</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <h3>实时数据监控</h3>
+                <div id="dataChart" class="chart"></div>
+            </div>
+
+            <div class="chart-container">
+                <h3>AI预测分析</h3>
+                <div id="predictChart" class="chart"></div>
+            </div>
+        </div>
+
+        <div class="footer">
+            HealthTrack © 2024 | 通过专利申请审核 | 与重庆市医药企业实地测试
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+        const API_BASE = 'http://localhost:5000/api';
+
+        createApp({
+            data() {
+                return {
+                    currentData: { temperature: '--', humidity: '--', light: '--', gps: '--' },
+                    alert: null,
+                    dataChart: null,
+                    predictChart: null
+                };
+            },
+            mounted() {
+                this.initCharts();
+                this.fetchData();
+                setInterval(() => this.fetchData(), 3000);
+            },
+            methods: {
+                async fetchData() {
+                    try {
+                        const res = await fetch(`${API_BASE}/data`);
+                        const json = await res.json();
+                        if (json.success && json.data.length > 0) {
+                            const latest = json.data[json.data.length - 1];
+                            this.currentData = {
+                                temperature: latest.temperature,
+                                humidity: latest.humidity,
+                                light: latest.light,
+                                gps: `${latest.gps.lat}, ${latest.gps.lng}`
+                            };
+                            this.alert = latest.alert ? latest : null;
+                            this.updateDataChart(json.data);
+                            this.fetchPrediction();
+                        }
+                    } catch (e) {
+                        console.error('Failed to fetch data:', e);
+                    }
+                },
+                async fetchPrediction() {
+                    try {
+                        const res = await fetch(`${API_BASE}/predict`);
+                        const json = await res.json();
+                        if (json.success) {
+                            this.updatePredictChart(json.predictions);
+                        }
+                    } catch (e) {
+                        console.error('Failed to fetch prediction:', e);
+                    }
+                },
+                initCharts() {
+                    this.dataChart = echarts.init(document.getElementById('dataChart'));
+                    this.predictChart = echarts.init(document.getElementById('predictChart'));
+                },
+                updateDataChart(data) {
+                    const times = data.map(d => new Date(d.timestamp * 1000).toLocaleTimeString());
+                    const temps = data.map(d => d.temperature);
+                    const humidity = data.map(d => d.humidity);
+
+                    this.dataChart.setOption({
+                        tooltip: { trigger: 'axis' },
+                        legend: { data: ['温度', '湿度'] },
+                        xAxis: { type: 'category', data: times },
+                        yAxis: { type: 'value' },
+                        series: [
+                            { name: '温度', type: 'line', data: temps, smooth: true, itemStyle: { color: '#ff6b6b' } },
+                            { name: '湿度', type: 'line', data: humidity, smooth: true, itemStyle: { color: '#4ecdc4' } }
+                        ]
+                    });
+                },
+                updatePredictChart(predictions) {
+                    const times = predictions.map(p => new Date(p.timestamp * 1000).toLocaleTimeString());
+                    const temps = predictions.map(p => p.temperature);
+
+                    this.predictChart.setOption({
+                        tooltip: { trigger: 'axis' },
+                        legend: { data: ['AI预测温度'] },
+                        xAxis: { type: 'category', data: times },
+                        yAxis: { type: 'value', name: '温度 (°C)' },
+                        series: [{
+                            name: 'AI预测温度',
+                            type: 'line',
+                            data: temps,
+                            smooth: true,
+                            lineStyle: { type: 'dashed' },
+                            itemStyle: { color: '#9b59b6' }
+                        }]
+                    });
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
